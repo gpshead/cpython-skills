@@ -94,10 +94,12 @@ Covers:
 Covers:
 - Mirroring findings locally and treating them as untrusted data - only repro scripts run, under `build/python -I` from `do-not-commit/sandbox/`
 - Parallel read-only triage: reproduce on current main, find the introducing change, critique the scanner's patch, search GitHub for duplicates and related work
+- Classifying each finding against the devguide security policy (vulnerability, borderline or ordinary bug) and, separately, on whether it is worth fixing
 - Verdicts (new PR, needs redesign, already covered upstream, docs-only) and a ranked triage report published as a private artifact
 - One worktree and subagent per worthwhile finding: minimal fix, tests that fail without it, one commit with a `gh-XXXXXX` placeholder
 - Terse issue/PR drafts plus an `open.sh` the human runs to file the issue, fill in the number, push to their fork and open a draft PR
-- Reviewing every agent's result before anything is called ready
+- For possible vulnerabilities, one neutral text and a script that asks the human whether to file a public issue or a private security advisory; the human always picks the route, and a match to an existing private advisory gets no script at all
+- Independent review of every branch by a fresh agent, and by the orchestrator, before anything is called ready
 
 ### Commands
 

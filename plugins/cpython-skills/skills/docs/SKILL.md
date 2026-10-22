@@ -31,6 +31,8 @@ When adding `versionadded::`, `versionchanged::`, or similar markers, always use
    Description of what changed.
 ```
 
+A `versionchanged` note is for a change users will plausibly notice; a fix to an esoteric edge case doesn't need one.
+
 ## NEWS Entries
 
 Bug fixes and new features require a `Misc/NEWS.d/next/` file entry.
