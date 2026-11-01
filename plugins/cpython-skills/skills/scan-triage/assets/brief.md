@@ -13,6 +13,10 @@ fails without the fix), save a diff, `git apply -R` it, then re-apply it.
   except the repro, run only with your worktree's `build/python -I` (`build/python.exe` on macOS) from a copy whose
   sys.path points at a copy of repro.d/ in `<worktree>/do-not-commit/sandbox/`.
 - Templates: `<checkout>/do-not-commit/<batch>/templates/` holds the `open-*.sh` scripts and `writing.md`.
+- Runner: `<checkout>/do-not-commit/<batch>/run-capped.sh [-m 4G] [-t SECONDS] <command...>`. Run the repro and every
+  test run through it, e.g. `run-capped.sh -m 8G -t 1800 build/python -m test test_x -R 3:3`. Several agents share
+  this machine's memory, and one runaway allocation outside a cap can get the whole session OOM-killed; inside it,
+  only that run dies (exit 137). Report a capped run as such rather than as a crash.
 - Follow the repo's AGENTS.md (CPython AI-tools policy). Load the cpython:dev, cpython:build, cpython:style and (for
   NEWS/docs) cpython:docs skills.
 

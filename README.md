@@ -100,6 +100,7 @@ Covers:
 
 Covers:
 - Mirroring findings locally and treating them as untrusted data - only repro scripts run, under `build/python -I` from `do-not-commit/sandbox/`
+- Running every repro and test under a bundled memory-capped runner (`scripts/run-capped.sh`), so one runaway allocation can't get the whole session OOM-killed
 - Parallel read-only triage: reproduce on current main, find the introducing change, critique the scanner's patch, search GitHub for duplicates and related work
 - Classifying each finding against the devguide security policy (vulnerability, borderline or ordinary bug) and, separately, on whether it is worth fixing
 - Verdicts (new PR, needs redesign, already covered upstream, docs-only) and a ranked triage report published as a private artifact
