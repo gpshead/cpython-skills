@@ -26,6 +26,7 @@ fails without the fix), save a diff, `git apply -R` it, then re-apply it.
    `-R 3:3` to check for refleaks. Report results honestly.
 3. Style: PEP 7/8; run `make patchcheck` from build/ (it must list your changed files; "0 files" means the build
    does not belong to this worktree) or `git diff --check` plus the pre-commit hooks the style skill describes.
+   Then load the cpython:comments skill and apply its pass to every comment your diff adds.
 4. NEWS: unless this is docs-only, one entry in the section given under Route below, named
    `Misc/NEWS.d/next/<Section>/YYYY-MM-DD-HH-MM-SS.gh-issue-XXXXXX.<nonce>.rst` with the literal `XXXXXX`.
    Write the body per the docs skill's NEWS guidance (the devguide's "How to write a NEWS entry",

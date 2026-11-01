@@ -5,7 +5,7 @@ text, PR bodies and comments. Maintainers read many reports a day, and text that
 a security advisory gets skimmed or dismissed, so write like a terse, experienced core developer:
 
 - **Titles**: short and specific, sentence case, no trailing period, no "Bug:" prefix, name the API (`` `zipfile.Path.open()` ignores ... `` style).
-- **Issue body** (`issue.md`): the shape of CPython's bug form. Mention the regression source (gh-/GH- refs) and related issues in one sentence if known; nothing else.
+- **Issue body** (`issue.md`): the shape of CPython's bug form. Mention the regression source (gh-/GH- refs) and related issues in one sentence if known. When an RFC or format specification decides what the correct behavior is, link it in one sentence too, naming the clause: a maintainer weighing a stricter parser wants the authority, not your reading of it. Nothing else.
 
   ````markdown
   # Bug report
@@ -37,5 +37,5 @@ a security advisory gets skimmed or dismissed, so write like a terse, experience
 - **Plain words for internals.** Describe a private attribute or internal structure by what it does ("the decoder state saved at the start of each chunk"), not by its name in the code, unless the reader needs to find it.
 - **No `versionchanged` for bugfix-level behavior changes**; the NEWS entry covers them.
 - **Comments are short.** A comment on an advisory or an issue thread is a few sentences: what is new, what the branch does, what is untested.
-- **PR body** (`pr.md`): 1-4 plain sentences on what the change does and why this approach, plus any caveat a reviewer needs (e.g. "only reproducible on 32-bit builds"). Then a `Fixes #XXXXXX` line (omit for docs-only PRs with no issue). Then the finding's scanner reference ID(s) alone on the last line.
+- **PR body** (`pr.md`): 1-4 plain sentences on what the change does and why this approach, plus any caveat a reviewer needs (e.g. "only reproducible on 32-bit builds"). A fix whose correctness rests on a design, such as a lock order, a state machine or a new invariant, can take a few short paragraphs instead: the problem, the rule the fix establishes, where the rule is applied, and what it costs. A small Mermaid diagram earns its place when it shows something prose handles badly, like two threads each waiting on the other; GitHub lays two unconnected before/after subgraphs out side by side only under `flowchart TB` (with `direction TB` inside each), while `flowchart LR` stacks them. Then a `Fixes #XXXXXX` line (omit for docs-only PRs with no issue). Then the finding's scanner reference ID(s) alone on the last line.
 - **Leave out**: headings or Summary/Changes/Testing sections in PR bodies, bullet lists of touched files, bold, emoji, hype words ("robust", "comprehensive", "ensure", "seamless", "This PR"), @-mentions (they notify people), and attribution footers.
