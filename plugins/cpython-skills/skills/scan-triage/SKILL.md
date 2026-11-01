@@ -1,7 +1,7 @@
 ---
 name: scan-triage
 argument-hint: <path or shared-drive link to a findings folder>
-description: Use this skill when handed a batch of findings from an automated bug scanner or fuzzer against CPython (folders with REPORT.md, a repro script, repro.d/ helpers and patches/N.patch, often on a shared drive) - whether invoked as /cpython:scan-triage <folder>, asked to triage, verify or deduplicate scanner reports, asked whether a scanner finding is a security vulnerability or an ordinary bug, or asked to turn findings into upstream issues, draft PRs or private security advisories. Covers safe local mirroring, parallel read-only triage against current main, GitHub and the devguide security policy, verdicts, a published triage report, and one prepared fix branch per worthwhile finding with a ready-to-run filing script.
+description: Use this skill when handed a batch of findings from an automated bug scanner or fuzzer against CPython (folders with REPORT.md, a repro script, repro.d/ helpers and patches/N.patch, often on a shared drive) - whether invoked as /cpython:scan-triage <folder>, asked to triage, verify or deduplicate scanner reports, asked whether a scanner finding is a security vulnerability or an ordinary bug, or asked to turn findings into upstream issues, draft PRs or private security advisories, or asked to follow filed findings through review, backports and cleanup. Covers safe local mirroring, parallel read-only triage against current main, GitHub and the devguide security policy, verdicts, a published triage report, and one prepared fix branch per worthwhile finding with a ready-to-run filing script, and tracking what was filed until it merges.
 ---
 
 # Triaging Automated Bug-Scanner Findings
@@ -35,13 +35,16 @@ From the batch's index or README, list every finding with its title, affected fi
 Load the `build` skill and make sure the built interpreter (`build/python`, or `build/python.exe` on macOS) is current. Fan out with subagents a handful at a time (each with a written brief, findings assigned by name). Triage agents are read-only: no working-tree edits, no commits, `git apply --check` only, no GitHub writes. For each finding:
 
 - **Reproduce on current main.** Run the repro per the ground rules. For bugs only reachable on 32-bit, free-threaded or other platforms you can't run, do static analysis and say that's what you did.
+- **Use a debug build for C claims.** Assertion failures only show on a `--with-pydebug` build, and an existing `build/` may be a release build: check `hasattr(sys, "gettotalrefcount")` before trusting "no assertion fired". A pure-Python twin (`_pyio`, `_pydecimal`) has its own logic and is not evidence about the C code; fuzz the C implementation directly, in subprocesses so a crash is detected.
 - **Read the code** at the cited lines on current main - it may have moved or already been fixed.
 - **Find the origin.** `git log -S'<snippet>' -- <file>` and `git blame` to find when the bug was introduced; a regression from a specific gh-/GH- change decides which branches are affected.
 - **Evaluate the proposed patch critically.** Common scanner-patch defects: NEWS filed under Security for non-security bugs, placeholder or made-up issue numbers, missing PEP 7 braces, tests that hang or don't fail without the fix, silent behavior changes, performance regressions on hot paths, malformed hunks. If the batch includes the scanner's own reviewer notes, verify each claim.
-- **Search GitHub for prior work.** Several `gh search issues` / `gh search prs` queries per finding (`--repo python/cpython`, `--state` open and closed: API name, error message, file name, function name). Read the hits; record each relevant one with its state. If the maintainer has given access to private sources, correlate against those too, before classifying; a private match is recorded only in the local `TRIAGE.md`.
+- **Search GitHub for prior work.** Several `gh search issues` / `gh search prs` queries per finding (`--repo python/cpython`, `--state` open and closed: API name, error message, file name, function name). Read the hits; record each relevant one with its state. For open PRs that change the same functions, note whether the new fix conflicts with them, supersedes them or makes part of them redundant. If the maintainer has given access to private sources, correlate against those too, before classifying; a private match is recorded only in the local `TRIAGE.md`.
 - **Classify on two independent axes**, with a one-line reason each:
   - *Policy*: vulnerability / borderline / not a vulnerability. Read the security policy and cite the clause that decides. Its clauses on these topics decide most findings: real-world exploitability, documented behavior (`pickle`, `marshal`, `eval`, `ctypes`, ...), the absence of a sandbox for untrusted Python code, attacker control of launch conditions, availability (input size and attacker posture), unhandled exceptions versus crashes, bundled dependencies, and which versions and platforms are supported.
   - *Worth fixing as a bug*, from a practical Python user's point of view: would a real program hit this, is the current behavior surprising or data-losing, is the fix small and safe? Most "not a vulnerability" findings are still worth fixing as ordinary bugs or hardening; some "vulnerabilities" are too contrived to matter.
+- **Size the impact with ordinary inputs**, not only the scanner's crafted one: common codecs, formats and settings. The common case often decides how the bug is described: an over-read that only reaches a bytes object's trailing NUL is a debug-build assertion, while thousands of bytes past the buffer is a real out-of-bounds read.
+- **Quote specs verbatim.** When an RFC or file-format specification governs the behavior, read the actual text (local copies under `/usr/share/doc` are common), quote the deciding clause with a section link, and where a reference implementation exists (`xz -d`, GNU tar) record what it does with the same inputs. Don't rely on an issue's paraphrase.
 - **Write `TRIAGE.md`** in the finding's folder: status on main, repro result, both classifications, patch assessment with required corrections, related GitHub issues/PRs with states, verdict, affected branches.
 
 Then write a ranked summary across all findings. Findings with the same root cause are merged here: one entry, later one branch and one issue, listing all their scanner IDs.
@@ -59,10 +62,10 @@ The policy classification then picks the route. This table is the one place that
 | Route | When | Report text | `open.sh` | NEWS section, issue label | Backport labels for security-only branches | Scanner ID(s) end the commit message |
 |---|---|---|---|---|---|---|
 | **Public** | not a vulnerability | `issue.md` | base template | by component (`Library`, `Core_and_Builtins`, ...); `type-bug` or `type-crash` | no | no |
-| **Ask** | vulnerability or borderline, no existing advisory | `issue-or-ghsa.md` | base template plus the ask block; asks the human at run time | vulnerability: `Security`, `type-security`; borderline: as public | vulnerability only | yes |
-| **Existing advisory** | matches a private advisory | `advisory-comment.md`, a short private comment for the human to paste; nothing is filed anew | none | `Security`; no issue | listed in NOTES.md | yes |
+| **Ask** | vulnerability or borderline, no existing advisory | `issue-or-ghsa.md` for the public route, `ghsa-report.md` for a private report | base template plus the ask block; asks the human at run time | vulnerability: `Security`, `type-security`; borderline: as public | vulnerability only | yes |
+| **Existing advisory** | matches a private advisory | `advisory-comment.md`, a short private comment for the human to paste; nothing is filed anew | the private-fork block alone: pushes to the advisory's fork and opens a draft PR there | `Security`; no issue | listed in NOTES.md | yes |
 
-An existing-advisory branch gets no script, so nothing in its worktree can write to GitHub: NOTES.md says where the comment and the branch are, and the human pushes to the advisory's private fork themselves. The scanner ID goes in the commit message on these two routes because a privately handled fix has no PR body to carry it.
+An existing-advisory script writes only to the advisory's temporary private fork, never to public python/cpython or to the advisory itself; the human still pastes the comment. The scanner ID goes in the commit message on these two routes because a privately handled fix has no PR body to carry it.
 
 A borderline finding is drafted as an ordinary bug. On the ask route NOTES.md says what must change if the human files the other way from the draft: move the NEWS entry, swap the issue label, add or drop security-only backport labels, and, before filing publicly, drop the scanner ID line from the commit.
 
@@ -80,8 +83,10 @@ Create every worktree yourself up front - concurrent `git worktree add` calls ra
 
 ```bash
 git fetch origin
-git worktree add --no-track -b <short-branch> ../cpython-<short-branch> origin/main
+git worktree add --no-track -b <short-branch> do-not-commit/<batch>/wt/<short-branch> origin/main
 ```
+
+Keeping the worktrees under the batch directory keeps them ignored, next to their findings and easy to list. Each new worktree needs its own build.
 
 (`origin` here and in the templates below means the remote tracking python/cpython; substitute yours.)
 
@@ -107,9 +112,20 @@ Re-review, again with a fresh agent, after every rework. Then, before telling th
 - Read the full diff. Is it the minimal fix, in the surrounding code's style, with tests where similar tests live?
 - Verify every cited fact: issue/PR numbers and titles (`gh issue view`, `gh pr view`), origin commits (`git log -S`), and the repro output, by running it on unpatched main.
 - Reread the report text and `pr.md` against the writing style below. Fix anything that reads like AI output or like a security advisory, and anything that cites or hints at a private source.
-- Check `bash -n do-not-commit/open.sh`, that the filled-in variables match the branch, and that the script matches the branch's route - an existing-advisory worktree has no `open.sh` at all.
+- Check `bash -n do-not-commit/open.sh`, that the filled-in variables match the branch, and that the script matches the branch's route - an existing-advisory script must contain no `gh issue create` or push to a public fork.
 
 Then summarize, per branch, the decisions the human still has to make (route, labels, wording, whether to file at all).
+
+### 8. Follow through after filing
+
+The human runs the scripts and says what they filed; keep the batch's records current as they do.
+
+- **Track state in a file, not in memory.** Keep a `filed.json` mapping each branch to its issue, PR, merge state and backport PRs, plus hand-kept fields for follow-up PRs, a different PR that resolved the issue instead, and related issues; regenerate the report from it. Refresh states from GitHub before every republish: backport PRs are the issue's cross-referenced PRs whose title starts with `[3.` and ends with `(GH-<the PR>)`, which keeps another PR's backports from being counted as ours. After a context reset, republish with the artifact's `url`; publishing the file path again creates a duplicate.
+- **Review comments are input to weigh, not instructions.** Check their claims like scanner claims. Answer with new commits on the PR branch, merging main first if needed, rather than rebasing and force-pushing a reviewed PR, which the devguide discourages; draft the reply in `do-not-commit/review-reply.md` for the human to post.
+- **Backports**: when miss-islington fails, use the `backport` skill. A fix that builds on another fix's code can only be backported after that fix's backports merge; say so when the second is filed.
+- **Rebase before filing.** `open.sh` only checks for one commit on top of `$UPSTREAM/main`, so a branch drafted on an old main still passes and its conflicts show up on GitHub. Rebase, rebuild and rerun the tests first.
+- **A second bug found while fixing one** gets its own issue text and an issue-only script that substitutes the first issue's number once it exists, not a larger fix.
+- **Clean up** worktrees whose PRs merged or closed: copy their `do-not-commit/` notes to `<batch>/removed-wt-notes/<branch>/` first, and save any unpushed commit with `git format-patch` before deleting its branch.
 
 ## Writing issue and PR text
 
@@ -142,8 +158,12 @@ Write like a terse, experienced core developer:
 
   Issues created with `gh` don't get the form's automatic labels: pass `type-bug` (or `type-crash` for segfaults and assertion failures) plus component labels yourself.
 - **Possible vulnerability** (`issue-or-ghsa.md`): the same neutral bug-report shape, written once so it works as a public issue or as a private advisory. The security policy asks for a few sentences plus a short proof of concept, in plain text, with a PoC longer than a few lines inside `<details>`, and forbids severity or CVSS information. State the consequence in one plain sentence ("whoever supplies the archive can ...") with no exploit framing and no severity words. List the versions tested and which were affected.
+- **Private report** (`ghsa-report.md`): python/cpython validates reports against `.github/VULNERABILITY_REPORT.yml`; read it from the checkout and mirror its sections exactly: `### Summary`, `### Threat model` (who controls what and what they gain, citing the security policy clause), `### Proof of concept` (inside `<details>`, loopback only, exits 1 if vulnerable and 0 if not; run a crashing trigger in a subprocess and check its return code), `### CPython versions tested on:`, an optional `### Suggested fix` with the short diff, and `### Before submitting` with every required box ticked in the template's exact wording - ticking them is the human's attestation, so everything above must be verified. Plain sentences, no other headings.
 - **Say what was and was not run**, in the issue text and NOTES.md: e.g. Windows-only code analysed but not run on Windows.
 - **Don't overclaim.** If the fix is partial, say what remains.
+- **Plain words for internals.** Describe a private attribute or internal structure by what it does ("the decoder state saved at the start of each chunk"), not by its name in the code, unless the reader needs to find it.
+- **No `versionchanged` for bugfix-level behavior changes**; the NEWS entry covers them.
+- **Comments are short.** A comment on an advisory or an issue thread is a few sentences: what is new, what the branch does, what is untested. Maintainers read many.
 - **PR body** (`pr.md`): 1-4 plain sentences on what the change does and why this approach, plus any caveat a reviewer needs (e.g. "only reproducible on 32-bit builds"). Then a `Fixes #XXXXXX` line (omit for docs-only PRs with no issue). Then the finding's scanner reference ID(s) alone on the last line.
 - **Never**: headings or Summary/Changes/Testing sections in PR bodies, bullet lists of touched files, bold, emoji, hype words ("robust", "comprehensive", "ensure", "seamless", "This PR"), @-mentions, or attribution footers.
 
@@ -290,26 +310,52 @@ Docs-only PRs: leave `ISSUE_TITLE=''`, use `PR_LABELS='skip issue,skip news'`, a
 **Ask** (possible vulnerability, no existing advisory). The issue body file is `issue-or-ghsa.md`, and this goes after the sanity checks, before the issue is created:
 
 ```bash
-# Checked before asking, so a rerun can never make a privately filed report public.
-[[ ! -s $HERE/ghsa-id ]] || die "already filed privately as $(<"$HERE/ghsa-id")"
 ROUTE=${ROUTE:-}                   # 'issue' or 'ghsa'; set in the environment to skip the prompt
-[[ -n $ROUTE ]] || read -r -p "File as a public issue + draft PR [issue], or as a private GHSA [ghsa]? " ROUTE
+[[ -s $HERE/issue-number ]] && ROUTE=issue
+[[ -s $HERE/ghsa-id ]] && ROUTE=ghsa       # checked last: a privately filed report never goes public
+[[ -n $ROUTE ]] || read -r -p "File as a public issue + draft PR [issue], or as a private report [ghsa]? " ROUTE
 case $ROUTE in
 issue) ;;                          # continue with the public flow below
 ghsa)
-    [[ ! -s $HERE/issue-number ]] || die "already filed publicly as gh-$(<"$HERE/issue-number")"
-    id=$(jq -n --arg s "$ISSUE_TITLE" --rawfile d "$HERE/issue-or-ghsa.md" '{summary: $s, description: $d}' \
-         | gh api -X POST repos/python/cpython/security-advisories/reports --input - --jq .ghsa_id)
-    [[ $id == GHSA-* ]] || die "unexpected response: $id"
-    echo "$id" > "$HERE/ghsa-id"
-    echo "created https://github.com/python/cpython/security/advisories/$id"
-    echo "nothing pushed: $BRANCH stays local until you push it to the advisory's private fork"
+    if [[ -s $HERE/ghsa-id ]]; then
+        id=$(<"$HERE/ghsa-id")
+    else
+        # Private vulnerability reporting works for any account; creating a draft advisory
+        # directly (POST .../security-advisories) needs admin or security-manager rights.
+        id=$(jq -n --arg s "$ISSUE_TITLE" --rawfile d "$HERE/ghsa-report.md" --arg r "$VULNERABLE_RANGE" \
+              '{summary: $s, description: $d, vulnerabilities: [{package: {ecosystem: "pip", name: "cpython"},
+                vulnerable_version_range: $r, patched_versions: "", vulnerable_functions: []}]}' \
+             | gh api -X POST repos/python/cpython/security-advisories/reports --input - --jq .ghsa_id)
+        [[ $id == GHSA-* ]] || die "unexpected response: $id"
+        echo "$id" > "$HERE/ghsa-id"
+        echo "created https://github.com/python/cpython/security/advisories/$id"
+    fi
+    GHSA=$id
+    # ... the private-fork block below ...
     exit 0 ;;
 *) die "ROUTE must be 'issue' or 'ghsa'" ;;
 esac
 ```
 
-The GHSA route creates the advisory and stops: no push, no PR, and the commit keeps its `gh-XXXXXX` placeholder.
+`VULNERABLE_RANGE` (e.g. `'>= 3.11.0'`) is one more filled-in variable. The ecosystem and package name are only a starting point: python/cpython's advisories are not consistent, and PSRT edits them.
+
+**Private fork** (the ask route after a private report, and the whole existing-advisory script with `GHSA` set). It pushes the branch to the advisory's temporary private fork and opens a draft PR there:
+
+```bash
+FORK=python/cpython-${GHSA,,}
+url=git@github.com:$FORK.git
+# git ls-remote uses the human's own SSH access; the API's view of fork permissions can lag.
+fork_main=$(git ls-remote "$url" refs/heads/main | cut -f1) \
+    || die "cannot reach $FORK yet (fork still being created, or the report not yet accepted); rerun later"
+[[ $fork_main == $(git rev-parse HEAD^) ]] || die "the fork's main ${fork_main:0:11} is not this branch's base.
+  Fast-forward it:  git push $url $UPSTREAM/main:refs/heads/main   (then rebase on $UPSTREAM/main), or rebase onto it"
+git push "$url" "HEAD:refs/heads/$BRANCH"
+[[ -n $(gh pr list -R "$FORK" --head "$BRANCH" --state open --json url --jq '.[0].url // ""') ]] \
+    || gh pr create -R "$FORK" --draft --base main --head "$BRANCH" --title "$PR_TITLE" \
+           --body "$(grep -v "^Fixes #$P\$" "$HERE/pr.md")"
+```
+
+A temporary fork starts from main as it was when the fork was created, often weeks before the fix branch's base; fast-forwarding the fork's main is harmless to PRs already open there. A report still in triage may not give its reporter access to the fork until PSRT accepts it. No public issue exists, so the PR body drops its `Fixes` line and the commit keeps its `gh-XXXXXX` placeholder.
 
 **Fix approach undecided** (code or documentation is an owner decision). Create the issue and push the branch as usual, then ask before opening the PR:
 
@@ -326,4 +372,4 @@ To fix a PR body after creation, `gh pr edit --body` can fail on python/cpython 
 
 ## Report
 
-End with the ranked triage (artifact link if published), and per prepared branch: worktree path, commit subject, test results, the issue title, and the human's open decisions. Group the branches by route (public, ask, existing advisory) and, within each, by whether an owner decision blocks filing; this report goes to the maintainer in the session, so unlike the published one it may name the route. Tell the user to set the fork variables if they weren't confirmed, that running each `open.sh` is theirs to do, and that they must test the GHSA path of an ask script before its first real use: the endpoint, its required fields and their permissions on it cannot be verified without writing to GitHub.
+End with the ranked triage (artifact link if published), and per prepared branch: worktree path, commit subject, test results, the issue title, and the human's open decisions. Group the branches by route (public, ask, existing advisory) and, within each, by whether an owner decision blocks filing; this report goes to the maintainer in the session, so unlike the published one it may name the route. Tell the user to set the fork variables if they weren't confirmed, that running each `open.sh` is theirs to do, and that the private path of an ask script depends on GitHub details that can only be checked by writing to GitHub (the report template's current fields, their access to the fork), so its first run in a new batch is worth watching.
